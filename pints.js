@@ -120,7 +120,7 @@ class Application {
         params.append("data", overPassQuery);
 
         const response = await fetch(
-            `https://overpass-api.de/api/interpreter?${params}`,
+            `https://overpass.private.coffee/api/interpreter?${params}`,
         );
         if (!response.ok) {
             this.setStatus(
