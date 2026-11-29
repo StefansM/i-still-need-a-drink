@@ -1,6 +1,28 @@
 "use strict";
 
 const STATUS_CLASSES = ["info", "error"];
+const OVERPASS_ENDPOINTS = [
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
+];
+
+function regionalOverpassEndpoint(latitude, longitude) {
+    let region;
+    if (longitude < -30) {
+        region = latitude < 12 ? "sa" : latitude < 32 && longitude > -120 ? "ca" : "na";
+    } else if (longitude < 45 && latitude >= 35) {
+        region = "";
+    } else if (longitude < 52 && latitude >= -35 && latitude < 35) {
+        region = "af";
+    } else if (longitude >= 110 && latitude < -10) {
+        region = "oc";
+    } else if (longitude >= 40 && latitude >= -10) {
+        region = "as";
+    } else {
+        return null;
+    }
+    return `https://ovp.dresel.systems/api${region ? `-${region}` : ""}/interpreter`;
+}
 
 function coordStr(loc) {
     return `${loc.latitude},${loc.longitude}`;
@@ -119,18 +141,27 @@ class Application {
         const params = new URLSearchParams();
         params.append("data", overPassQuery);
 
-        const response = await fetch(
-            `https://maps.mail.ru/osm/tools/overpass/api/interpreter?${params}`,
+        let json = null;
+        const regionalEndpoint = regionalOverpassEndpoint(
+            this.currentLocation.latitude,
+            this.currentLocation.longitude,
         );
-        if (!response.ok) {
-            this.setStatus(
-                `Error fetching local pubs: ${response.status}`,
-                "error",
-                false,
-            );
+        for (const endpoint of [regionalEndpoint, ...OVERPASS_ENDPOINTS].filter(Boolean)) {
+            try {
+                const response = await fetch(`${endpoint}?${params}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                json = await response.json();
+                break;
+            } catch (error) {
+                console.warn(`Overpass request failed at ${endpoint}:`, error);
+            }
+        }
+        if (json === null) {
+            this.setStatus("Could not fetch nearby pubs. Reload to retry.", "error");
             return;
         }
-        const json = await response.json();
         const results = (json?.elements ?? []).map((r) => {
             if ("center" in r) {
                 return {
@@ -218,7 +249,14 @@ class Application {
             return;
         }
         if (this.nearbyPubs === null || this.nearbyPubs.length === 0) {
-            this.setStatus("Couldn't find any nearby pubs!", "info");
+            const { latitude, longitude, accuracy } = this.currentLocation;
+            const accuracyText = Number.isFinite(accuracy)
+                ? ` (accuracy about ${Math.round(accuracy)} m)`
+                : "";
+            this.setStatus(
+                `No pubs found within 1 km of ${latitude.toFixed(4)}, ${longitude.toFixed(4)}${accuracyText}.`,
+                "info",
+            );
             this.nameDiv.style.display = "none";
             this.compassDiv.style.display = "none";
             this.pubListElem.style.display = "none";
