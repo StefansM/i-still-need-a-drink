@@ -120,7 +120,7 @@ class Application {
         params.append("data", overPassQuery);
 
         const response = await fetch(
-            `https://overpass.private.coffee/api/interpreter?${params}`,
+            `https://maps.mail.ru/osm/tools/overpass/api/interpreter?${params}`,
         );
         if (!response.ok) {
             this.setStatus(
